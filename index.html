@@ -150,9 +150,42 @@ function coachCondition(k){let a=decks.A,b=decks.B,x=+$('cross').value;if(k==='b
 $('coachEnd').onclick=()=>{coach=null;$('coachbar').classList.remove('show')};
 
 const dbp=new Promise((resolve,reject)=>{if(!('indexedDB'in window)){reject(Error('IndexedDB unavailable'));return}const r=indexedDB.open('RohanDJMusic',1);r.onupgradeneeded=()=>r.result.createObjectStore('music',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error)});
-function wavTrack(bpm,seed){const sr=22050,beats=64,seconds=60/bpm*beats,n=Math.floor(sr*seconds),samples=new Float32Array(n);let rnd=seed*7919;const random=()=>{rnd=(rnd*16807)%2147483647;return rnd/2147483647};const add=(t,dur,fn)=>{let start=Math.floor(t*sr),len=Math.min(Math.floor(sr*dur),n-start);for(let j=0;j<len;j++)samples[start+j]+=fn(j/sr,j/len)};const kick=t=>add(t,.34,(x)=>Math.sin(2*Math.PI*(48+95*Math.exp(-x*18))*x)*Math.exp(-x*12)*.72);const snare=t=>add(t,.22,x=>(Math.sin(2*Math.PI*185*x)*.22+(random()*2-1)*.16)*Math.exp(-x*18));const hat=(t,open=false)=>add(t,open?.22:.055,x=>(random()*2-1)*(open?.13:.075)*Math.exp(-x*(open?17:55)));const note=(t,semi,dur,amp=.1)=>{let f=55*Math.pow(2,semi/12);add(t,dur,x=>(Math.sin(2*Math.PI*f*x)+.28*Math.sin(4*Math.PI*f*x)+.1*Math.sin(6*Math.PI*f*x))*Math.min(1,x*30)*Math.exp(-x*2.2)*amp)};const chord=(t,root,dur,amp=.035)=>{[root,root+3,root+7,root+10].forEach((s,i)=>{let f=110*Math.pow(2,s/12);add(t,dur,x=>Math.sin(2*Math.PI*f*x+i*.2)*Math.min(1,x*4)*Math.exp(-x*.75)*amp)})};const scale=[0,3,5,7,10,12,15,17],roots=[0,8,5,10];for(let beat=0;beat<beats;beat++){let t=beat*60/bpm,bar=Math.floor(beat/4),root=roots[Math.floor(bar/4)%4];kick(t);if(beat%4===1||beat%4===3)snare(t);hat(t+30/bpm,false);if(beat%2===1)hat(t+15/bpm,beat%8===7);if(beat%2===0)note(t,root-12,.27,.16);if(beat%4===0)chord(t,root,1.65,.027);if(beat%2===0){let seq=scale[(beat+seed)%scale.length];note(t+15/bpm,root+12+seq,.17,.075);if(beat%4===2)note(t+30/bpm,root+19+scale[(beat+2)%scale.length],.13,.055)}if(beat%16===15)for(let k=0;k<4;k++)hat(t+k*7/bpm,true)}for(let i=0;i<n;i++){let fade=Math.min(1,i/(sr*.04),(n-i)/(sr*.08));samples[i]=Math.max(-.94,Math.min(.94,samples[i]*fade))}const buf=new ArrayBuffer(44+n*2),v=new DataView(buf);const str=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};str(0,'RIFF');v.setUint32(4,36+n*2,true);str(8,'WAVE');str(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);str(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++)v.setInt16(44+i*2,Math.max(-1,Math.min(1,samples[i]))*32767,true);return URL.createObjectURL(new Blob([buf],{type:'audio/wav'}))}
-const names=[['Neon Runner',122],['Midnight Circuit',126],['Laser Bloom',128],['Velvet Underground',118],['Chrome Hearts',124],['Afterglow',120],['Voltage',130],['Sunrise Frequency',116],['Warehouse Echo',132],['Dream Sequence',110],['Bassline Theory',125],['Electric Avenue',123]];
-let tracks=names.map((x,i)=>({id:'built-'+i,title:x[0],artist:'ROHAN ORIGINAL · ELECTRONIC',bpm:x[1],url:wavTrack(x[1],i+3),built:true}));
+function wavTrack(bpm,seed){
+ const sr=22050,bars=16,beats=bars*4,beatSec=60/bpm,duration=beats*beatSec,n=Math.floor(sr*duration);
+ const mix=new Float32Array(n),rndState=seed*104729+97;
+ let rnd=rndState;const random=()=>{rnd=(rnd*16807)%2147483647;return rnd/2147483647};
+ const add=(time,dur,fn)=>{const a=Math.max(0,Math.floor(time*sr)),len=Math.min(Math.floor(dur*sr),n-a);for(let j=0;j<len;j++)mix[a+j]+=fn(j/sr,j/Math.max(1,len))};
+ const kick=t=>add(t,.42,x=>{const f=48+105*Math.exp(-x*22);return Math.sin(2*Math.PI*f*x)*Math.exp(-x*9)*.92+Math.sin(2*Math.PI*900*x)*Math.exp(-x*85)*.035});
+ const clap=t=>add(t,.24,x=>{const env=Math.exp(-x*19);const noise=(random()*2-1);return (noise*.32+Math.sin(2*Math.PI*190*x)*.12)*env*(.65+.35*Math.sin(x*85))});
+ const hat=(t,open=false,vol=1)=>add(t,open?.24:.055,x=>{const noise=random()*2-1;return noise*(open?.105:.052)*vol*Math.exp(-x*(open?13:72))});
+ const bass=(t,semi,dur,vol=.19)=>{const freq=55*Math.pow(2,semi/12);add(t,dur,x=>{const env=Math.min(1,x*35)*Math.exp(-x*2.4);const duck=.62+.38*Math.min(1,x/.075);return (Math.sin(2*Math.PI*freq*x)+.28*Math.sin(4*Math.PI*freq*x)+.08*Math.sin(6*Math.PI*freq*x))*env*duck*vol})};
+ const stab=(t,root,dur=.34,vol=.045)=>[root,root+3,root+7,root+10].forEach((semi,k)=>{const freq=110*Math.pow(2,semi/12);add(t,dur,x=>{const env=Math.exp(-x*5.2)*Math.min(1,x*90);return (Math.sin(2*Math.PI*freq*x+k*.18)+.18*Math.sin(4*Math.PI*freq*x))*env*vol})});
+ const pluck=(t,semi,dur=.2,vol=.055)=>{const freq=220*Math.pow(2,semi/12);add(t,dur,x=>{const env=Math.exp(-x*8)*Math.min(1,x*100);return (Math.sin(2*Math.PI*freq*x)+.35*Math.sin(4*Math.PI*freq*x)+.12*Math.sin(6*Math.PI*freq*x))*env*vol})};
+ const roots=[0,8,5,10],scale=[0,3,7,10,12,15,19,22],swing=beatSec*.018;
+ for(let b=0;b<beats;b++){
+  const bar=Math.floor(b/4),beat=b%4,root=roots[Math.floor(bar/4)%4],t=b*beatSec;
+  const energy=bar<2?.72:bar>13?.76:1;
+  if(bar>=1&&bar<=14)kick(t);
+  if(beat===1||beat===3){if(bar>=2&&bar<=13)clap(t)}
+  if(beat%2===1)hat(t+beatSec*.5+swing,false,.9);
+  if(beat===1||beat===3)hat(t+beatSec*.5+swing,true,.8);
+  if(bar>=2&&bar<=13){
+   if(beat===0||beat===2)bass(t,root-12,.32,.19*energy);
+   if(beat===1||beat===3)bass(t+beatSec*.5+swing,root-12,.22,.14*energy);
+   if(beat===2)bass(t+beatSec*.75,root-5,.16,.11);
+   if(beat===0||beat===2)stab(t+beatSec*.5+swing,root+12,.28,.048*energy);
+   if(beat===1&&bar%2===0)pluck(t+beatSec*.5,root+24+scale[(bar+seed)%scale.length],.2,.04);
+   if(beat===3&&bar%4===3){for(let k=0;k<4;k++)hat(t+beatSec*.5+k*beatSec*.125,false,.72)}
+  }else if(bar>=14&&beat===0){stab(t,root+12,.5,.035)}
+ }
+ // Gentle fade and soft saturation keep the generated loop from clipping.
+ const pcm=new ArrayBuffer(44+n*2),view=new DataView(pcm),write=(o,str)=>{for(let i=0;i<str.length;i++)view.setUint8(o+i,str.charCodeAt(i))};
+ write(0,'RIFF');view.setUint32(4,36+n*2,true);write(8,'WAVE');write(12,'fmt ');view.setUint32(16,16,true);view.setUint16(20,1,true);view.setUint16(22,1,true);view.setUint32(24,sr,true);view.setUint32(28,sr*2,true);view.setUint16(32,2,true);view.setUint16(34,16,true);write(36,'data');view.setUint32(40,n*2,true);
+ for(let i=0;i<n;i++){const fade=Math.min(1,i/(sr*.035),(n-i)/(sr*.12));const x=Math.tanh(mix[i]*1.45)*fade;view.setInt16(44+i*2,Math.max(-1,Math.min(1,x))*32767,true)}
+ return URL.createObjectURL(new Blob([pcm],{type:'audio/wav'}))
+}
+const names=[['Sunday Groove',120],['Golden Hour House',122],['Afterparty',124],['Deep Blue',118],['Rooftop Rhythm',126],['Soulful Motion',121],['Night Drive House',125],['Sunset Session',119],['Club Lights',128],['Warm Nights',116],['Bassline Affair',123],['Disco Bloom',127]];
+let tracks=names.map((x,i)=>({id:'built-'+i,title:x[0],artist:'ROHAN ORIGINAL · HOUSE',bpm:x[1],url:wavTrack(x[1],i+3),built:true}));
 const decks={A:{audio:new Audio(),track:null,ctx:null,src:null,gain:null,low:null,high:null,level:1,cue:0,loop:false,cuePoints:[null,null,null,null]},B:{audio:new Audio(),track:null,ctx:null,src:null,gain:null,low:null,high:null,level:1,cue:0,loop:false,cuePoints:[null,null,null,null]}};
 function status(s){$('status').textContent=s.toUpperCase()}
 function fmt(t){if(!isFinite(t))return'00:00';return String(Math.floor(t/60)).padStart(2,'0')+':'+String(Math.floor(t%60)).padStart(2,'0')}
