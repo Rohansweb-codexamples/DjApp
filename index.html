@@ -83,6 +83,9 @@ const lessons=[
 ];
 const decks={A:{audio:new Audio(),track:null,ctx:null,source:null,gain:null,low:null,high:null,volume:1,loop:false,cue:0},B:{audio:new Audio(),track:null,ctx:null,source:null,gain:null,low:null,high:null,volume:1,loop:false,cue:0}};
 let tracks=[...starter],midi=null,learnAction=null,customMap={},beatPulse=false,pulseTimer=null;
+const dbPromise=new Promise((resolve,reject)=>{const req=indexedDB.open('RohansWebDJStudio',1);req.onupgradeneeded=()=>req.result.createObjectStore('tracks',{keyPath:'id'});req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error)});
+async function saveLocalTrack(file){const db=await dbPromise;const id='local-'+Date.now()+'-'+Math.random().toString(36).slice(2);await new Promise((res,rej)=>{const tx=db.transaction('tracks','readwrite');tx.objectStore('tracks').put({id,name:file.name,type:file.type,blob:file});tx.oncomplete=res;tx.onerror=()=>rej(tx.error)});return id}
+async function restoreLocalTracks(){try{const db=await dbPromise;const rows=await new Promise((res,rej)=>{const tx=db.transaction('tracks','readonly'),req=tx.objectStore('tracks').getAll();req.onsuccess=()=>res(req.result);req.onerror=()=>rej(req.error)});rows.forEach(r=>tracks.push({id:r.id,title:r.name.replace(/\\.[^.]+$/,''),artist:'Saved on this device',url:URL.createObjectURL(r.blob),bpm:120,local:true}))}catch(e){console.warn('Local music storage unavailable',e)}}
 const $=id=>document.getElementById(id);
 function setStatus(t){$('audioStatus').textContent=t}
 function fmt(s){if(!isFinite(s))return'00:00';return String(Math.floor(s/60)).padStart(2,'0')+':'+String(Math.floor(s%60)).padStart(2,'0')}
@@ -118,7 +121,7 @@ $('lightsOn').onclick=()=>{let ok=sendCC(23,+$('lightBrightness').value);if(ok)s
 $('beatLights').onclick=()=>{beatPulse=!beatPulse;$('beatLights').textContent='BEAT PULSE: '+(beatPulse?'ON':'OFF');if(pulseTimer)clearInterval(pulseTimer);if(beatPulse){let beat=60000/(decks.A.track?.bpm||120);pulseTimer=setInterval(()=>{let b=+$('lightBrightness').value;sendCC(23,b);setTimeout(()=>sendCC(23,Math.round(b*.25)),100)},beat)}};
 $('seratoTest').onclick=()=>{$('seratoLog').textContent=sendCC(20,80)?'Test MIDI CC sent on channel 1, CC 20, value 80. If using a virtual MIDI port, select that same port in Serato.':'Select a MIDI output first.'};
 $('learnMidi').onclick=()=>{learnAction=$('mapAction').value;$('mapLog').textContent='Waiting for a MIDI button or knob… move it now.'};
-function boot(){renderSongs();renderLessons();updateLight();['A','B'].forEach(id=>{let c=$('wave'+id);c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio;drawWave(id);decks[id].audio.addEventListener('timeupdate',()=>{$('current'+id).textContent=fmt(decks[id].audio.currentTime)})});tick();window.addEventListener('resize',()=>['A','B'].forEach(drawWave))}
+async function boot(){await restoreLocalTracks();renderSongs();renderLessons();updateLight();['A','B'].forEach(id=>{let c=$('wave'+id);c.width=c.clientWidth*devicePixelRatio;c.height=c.clientHeight*devicePixelRatio;drawWave(id);decks[id].audio.addEventListener('timeupdate',()=>{$('current'+id).textContent=fmt(decks[id].audio.currentTime)})});tick();window.addEventListener('resize',()=>['A','B'].forEach(drawWave))}
 boot();
 </script>
 </body></html>
